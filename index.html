@@ -78,6 +78,13 @@ main{max-width:1000px;margin:0 auto;padding:0 16px 24px;display:flex;gap:24px;fl
   color:var(--muted);z-index:3;text-align:center;align-items:center;line-height:1;font-weight:500}
 .overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:color-mix(in srgb,var(--bg) 90%,transparent);z-index:10;border-radius:4px}
 .overlay.hidden,.modal.hidden{display:none}
+.toast{position:absolute;left:50%;bottom:12px;transform:translate(-50%,8px);max-width:calc(100% - 24px);z-index:20;pointer-events:none;
+  background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:15px;font-weight:600;text-align:center;
+  box-shadow:0 6px 20px rgba(0,0,0,.25);opacity:0;transition:opacity .2s,transform .2s}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+.toast.good{background:#1f8a4c;color:#fff}
+.toast.bad{background:var(--err);color:#fff}
+@media (prefers-reduced-motion:reduce){.toast{transition:none}}
 .ovbox{text-align:center;padding:20px}
 #ovText{font-size:20px;margin-bottom:14px;white-space:pre-line}
 .ovbox button{min-height:44px;padding:10px 22px}
@@ -146,6 +153,7 @@ main{max-width:1000px;margin:0 auto;padding:0 16px 24px;display:flex;gap:24px;fl
 <main>
   <div class="boardWrap">
     <div id="board" class="board"></div>
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
     <div id="overlay" class="overlay hidden"><div class="ovbox"><div id="ovText"></div><button id="ovBtn" class="primary"></button></div></div>
   </div>
   <div class="side">
@@ -168,7 +176,7 @@ main{max-width:1000px;margin:0 auto;padding:0 16px 24px;display:flex;gap:24px;fl
       <summary>How to play</summary>
       Fill every row, column and 3×3 box with the digits 1–9. Each dashed cage must add up to the number in its corner, and no digit may repeat inside a cage.
       <br>Tap a cell, then a number. Turn on Notes to pencil in candidates.
-      <br><span class="kbd">Version 4 · Keyboard: 1–9 enter · Shift+1–9 or N notes · arrows move · Backspace erases · Ctrl+Z undo · P pause</span>
+      <br><span class="kbd">Version 5 · Keyboard: 1–9 enter · Shift+1–9 or N notes · arrows move · Backspace erases · Ctrl+Z undo · P pause</span>
     </details>
   </div>
 </main>
@@ -466,7 +474,21 @@ for(let d=1;d<=9;d++){const b=document.createElement("button");b.dataset.d=d;b.i
   b.addEventListener("click",()=>input(d));pad.appendChild(b);}
 $("undoBtn").onclick=undo;$("eraseBtn").onclick=erase;$("hintBtn").onclick=hint;
 $("notesBtn").onclick=()=>{notesMode=!notesMode;render();save();};
-$("checkBtn").onclick=()=>{if(!P)return;flash=true;render();setTimeout(()=>{flash=false;render();},2000);};
+function toast(msg,kind){const t=$("toast");t.textContent=msg;t.className="toast show"+(kind?" "+kind:"");
+  clearTimeout(toast.timer);toast.timer=setTimeout(()=>{t.className="toast";},3000);}
+let flashTimer=0;
+// Check: always says what it found; wrong cells stay red for 5 seconds.
+$("checkBtn").onclick=()=>{
+  if(!P||paused)return;
+  if(S.solved){toast("Already solved","good");return;}
+  let filled=0,wrong=0,empty=0;
+  for(let i=0;i<81;i++){if(P.given[i])continue;const v=S.values[i];if(!v)empty++;else{filled++;if(v!==P.sol[i])wrong++;}}
+  clearTimeout(flashTimer);
+  if(!filled){flash=false;render();toast("Nothing to check yet");return;}
+  if(!wrong){flash=false;render();toast("No mistakes so far · "+empty+" cell"+(empty===1?"":"s")+" left","good");return;}
+  flash=true;render();toast(wrong+" mistake"+(wrong===1?"":"s")+" shown in red","bad");
+  flashTimer=setTimeout(()=>{flash=false;render();},5000);
+};
 $("restartBtn").onclick=async()=>{if(!P||!await ask("Clear all your entries and restart this puzzle?","Restart"))return;if(paused)togglePause();
   snapshot();S.values=P.sol.map((v,i)=>P.given[i]?v:0);S.notes.fill(0);S.solved=false;S.elapsed=0;hideOverlay();afterMove();};
 $("newBtn").onclick=()=>confirmNew($("diff").value);
