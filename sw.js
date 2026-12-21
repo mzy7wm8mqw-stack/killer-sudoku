@@ -1,5 +1,5 @@
 // Caches the app so it opens with no connection. Bump VERSION when files change.
-const VERSION = "ks-v7";
+const VERSION = "ks-v8";
 const FILES = ["./", "index.html", "manifest.webmanifest", "icon-180.png", "icon-192.png", "icon-512.png"];
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));

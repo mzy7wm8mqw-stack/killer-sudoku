@@ -176,8 +176,8 @@ main{max-width:1000px;margin:0 auto;padding:0 16px 24px;display:flex;gap:24px;fl
       <summary>How to play</summary>
       Fill every row, column and 3×3 box with the digits 1–9. Each dashed cage must add up to the number in its corner, and no digit may repeat inside a cage.
       <br>Tap a cell, then a number. Turn on Notes to pencil in candidates.
-      <br><b>Levels:</b> Easy needs only cage combinations and singles. Medium adds the 45 rule (a row, column or box adds up to 45). Hard needs the 45 rule across several rows or columns, and pairs. Expert may need longer chains of reasoning.
-      <br><span class="kbd">Version 7 · Keyboard: 1–9 enter · Shift+1–9 or N notes · arrows move · Backspace erases · Ctrl+Z undo · P pause</span>
+      <br><b>Levels:</b> Easy needs only cage combinations and singles. Medium adds the 45 rule (a row, column or box adds up to 45). Hard needs the 45 rule across several rows or columns, and pairs. Expert has much bigger cages and needs "what if" reasoning: try an option in a cell and see whether it breaks the puzzle. Every puzzle starts with an empty grid and can be solved by logic, without guessing.
+      <br><span class="kbd">Version 8 · Keyboard: 1–9 enter · Shift+1–9 or N notes · arrows move · Backspace erases · Ctrl+Z undo · P pause</span>
     </details>
   </div>
 </main>
@@ -199,10 +199,11 @@ const COMBOS=[];for(let k=0;k<=9;k++){COMBOS.push([]);for(let s=0;s<=45;s++)COMB
 for(let m=0;m<512;m++){let s=0;for(let d=1;d<=9;d++)if(m&bit(d))s+=d;COMBOS[POP[m]][s].push(m);}
 function feas(avail,k,s){if(k<=0||s<=0||s>45)return 0;let u=0;for(const m of COMBOS[k][s])if((m&~avail)===0)u|=m;return u;}
 const DIFFS={
-  easy:  {sizes:[1,2,2,2,3,3],merge:false,attempts:6, okGivens:12,stepPenalty:0},
-  medium:{sizes:[2,2,2,3,3,4],merge:true, attempts:12,okGivens:3, stepPenalty:4},
-  hard:  {sizes:[2,3,3,4,4,5],merge:true, attempts:12,okGivens:2, stepPenalty:6},
-  expert:{sizes:[3,4,4,5,5,6],merge:true, attempts:6, okGivens:4, stepPenalty:8},
+  // logic: techniques allowed (see logicSolve); below: a level that must NOT be able to finish it
+  easy:  {sizes:[2,2,2,2,3,3,4],merge:true,budget:2500,logic:0,below:-1},
+  medium:{sizes:[2,2,3,3,4,4,5],merge:true,budget:2500,logic:1,below:0},
+  hard:  {sizes:[2,3,3,4,4,5,5],merge:true,budget:2500,logic:2,below:1},
+  expert:{sizes:[3,4,4,5,5,6],merge:true,budget:6000,logic:3,below:2,minAvg:3.4},
 };
 const rnd=n=>Math.random()*n|0;
 function shuffle(a){for(let i=a.length-1;i>0;i--){const j=rnd(i+1);[a[i],a[j]]=[a[j],a[i]];}return a;}
@@ -303,7 +304,7 @@ function solve(cages,cageOf,fixed,limit,nodeLimit){
 // Level 1 (Medium): + the 45 rule for single rows/columns/boxes + locked candidates
 // Level 2 (Hard):   + naked pairs/triples, hidden pairs, and the 45 rule over 2-3 rows/columns
 //                   (innies and outies)
-// Expert puzzles are the ones level 2 cannot finish.
+// Level 3 (Expert): + "what if" reasoning on two-option cells, with much bigger cages.
 function hasMatch(masks){ // can each cell take a different digit from its mask?
   const n=masks.length,owner=new Int8Array(10).fill(-1);
   for(let j=0;j<n;j++){
@@ -341,11 +342,14 @@ function regionGroups(cages){
   }
   return out;
 }
-function logicSolve(cages,fixed,level){
-  const cand=new Int16Array(81).fill(511),val=new Int8Array(81);let bad=false,left=81;
+const groupCache=new WeakMap();
+function logicSolve(cages,fixed,level,init){
+  const cand=init?Int16Array.from(init):new Int16Array(81).fill(511),val=new Int8Array(81);let bad=false,left=81;
+  if(!groupCache.has(cages))groupCache.set(cages,{inn:innieGroups(cages),reg:regionGroups(cages)});
+  const gc=groupCache.get(cages);
   const groups=cages.map(c=>({cells:c.cells,sum:c.sum}));
-  if(level>=1)groups.push(...innieGroups(cages));
-  const small=level>=2?regionGroups(cages):[];
+  if(level>=1)groups.push(...gc.inn);
+  const small=level>=2?gc.reg:[];
   const cgOf=new Int16Array(81);cages.forEach((c,j)=>c.cells.forEach(i=>cgOf[i]=j));
   const clash=(a,b)=>ROW[a]===ROW[b]||COL[a]===COL[b]||BOX[a]===BOX[b]||cgOf[a]===cgOf[b];
   const assign=(i,d)=>{if(val[i])return;val[i]=d;left--;const b=bit(d);cand[i]=b;for(const p of PEERS[i]){if(cand[p]&b){cand[p]&=~b;if(!cand[p])bad=true;}}};
@@ -412,44 +416,69 @@ function logicSolve(cages,fixed,level){
           if(h1.length===2&&h2.length===2&&h1[0]===h2[0]&&h1[1]===h2[1])for(const i of h1)if(elim(i,~(b1|b2)&511))prog=true;}
       }
     }
+    if(!prog&&level>=3){ // "if this cell were d, the puzzle breaks": try each option of two-way cells
+      for(let i=0;i<81&&!prog;i++){if(val[i]||POP[cand[i]]!==2)continue;
+        let m=cand[i];while(m){const b=m&-m;m^=b;
+          const f=Array.from(val);f[i]=digitOf(b);
+          if(logicSolve(cages,f,2,cand).bad){elim(i,b);prog=true;break;}}}
+    }
     if(!prog)break;
   }
   return{solved:!bad&&left===0,bad,val,cand};
 }
 const LEVEL={easy:0,medium:1,hard:2,expert:3};
-// Uniqueness check with the search solver, adding a starting digit where two answers differ.
-function makeUnique(sol,cages,cageOf,fixed){
-  for(let guard=0;guard<30;guard++){
-    const r=solve(cages,cageOf,fixed,2,80000);
-    if(!r.aborted&&r.count===1)return true;
-    let pool=[];
-    if(!r.aborted&&r.count===2){for(let i=0;i<81;i++)if(r.sols[0][i]!==r.sols[1][i])pool.push(i);}
-    else for(let i=0;i<81;i++)if(!fixed[i])pool.push(i);
-    const i=pool[rnd(pool.length)];fixed[i]=sol[i];
+// Split a cage of 4+ cells into two connected cages of 2+ cells each (more clues, no digits given away).
+function connected(cells){
+  const set=new Set(cells),seen=new Set([cells[0]]),q=[cells[0]];
+  while(q.length){const x=q.pop();for(const n of nbrs(x))if(set.has(n)&&!seen.has(n)){seen.add(n);q.push(n);}}
+  return seen.size===cells.length;
+}
+function splitCage(cages,sol,j){
+  const cells=cages[j].cells,n=cells.length;if(n<4)return false;
+  for(let t=0;t<30;t++){
+    const k=2+rnd(n-3),part=[cells[rnd(n)]],set=new Set(cells);
+    while(part.length<k){const c=[];for(const x of part)for(const y of nbrs(x))if(set.has(y)&&!part.includes(y)&&!c.includes(y))c.push(y);
+      if(!c.length)break;part.push(c[rnd(c.length)]);}
+    const rest=cells.filter(i=>!part.includes(i));
+    if(part.length!==k||rest.length<2||!connected(rest))continue;
+    const mk=c=>{c=c.slice().sort((x,y)=>x-y);return{cells:c,sum:c.reduce((s,i)=>s+sol[i],0)};};
+    cages.splice(j,1,mk(part),mk(rest));return true;
   }
   return false;
 }
+const cageIndex=cages=>{const co=new Array(81);cages.forEach((c,j)=>c.cells.forEach(i=>co[i]=j));return co;};
+const NONE=new Array(81).fill(0);
+// Puzzles start empty: only cages. If a layout is too hard for its level, or has more than one
+// answer, a big cage near the trouble is split in two; otherwise a new layout is tried.
 function generate(diff){
-  const cfg=DIFFS[diff],L=LEVEL[diff];let best=null;
-  for(let a=0;a<cfg.attempts;a++){
-    const sol=genSolution(),{cages,cageOf}=makeCages(sol,cfg),fixed=new Array(81).fill(0);
-    if(L<3){
-      // Add starting digits until this level's techniques can finish the puzzle
-      // (a puzzle finished by sound logic has exactly one solution).
-      for(let guard=0;guard<81;guard++){
-        const r=logicSolve(cages,fixed,L);if(r.solved)break;
-        const pool=[];for(let i=0;i<81;i++)if(!r.val[i])pool.push(i);
-        const i=pool[rnd(pool.length)];fixed[i]=sol[i];
-      }
-    }else if(!makeUnique(sol,cages,cageOf,fixed))continue;
-    // Prefer puzzles the level below cannot finish, so each level is a real step up.
-    const step=L===0||!logicSolve(cages,fixed,L-1).solved;
-    const ng=fixed.filter(Boolean).length,score=ng+(step?0:cfg.stepPenalty);
-    if(!best||score<best.score)best={sol,cages,cageOf,given:fixed.map(Boolean),score};
-    if(step&&ng<=cfg.okGivens)break;
+  const cfg=DIFFS[diff],t0=performance.now();let fallback=null;
+  // Keep trying new layouts for up to cfg.budget ms, then use the closest match found.
+  for(let a=0;a<1000&&!(fallback&&performance.now()-t0>cfg.budget);a++){
+    const sol=genSolution();let {cages}=makeCages(sol,cfg);
+    if(cages.some(c=>c.cells.length<2))continue;
+    let ok=false;
+    for(let fix=0;fix<12;fix++){
+      const r=logicSolve(cages,NONE,cfg.logic);
+      if(r.solved){ok=true;break;}
+      const co=cageIndex(cages),trouble=[];for(let i=0;i<81;i++)if(!r.val[i])trouble.push(co[i]);
+      const js=[...new Set(trouble)].filter(j=>cages[j].cells.length>=4);
+      if(!js.length||!splitCage(cages,sol,js[rnd(js.length)]))break;
+    }
+    if(!ok)continue;
+    // Solved by sound logic from an empty grid, so the answer is unique.
+    const p={sol,cages,cageOf:cageIndex(cages),given:new Array(81).fill(false)};
+    const big=!cfg.minAvg||81/cages.length>=cfg.minAvg;
+    if(cfg.below<0){if(big)return p;}
+    else{
+      // rank = how many easier levels fail to finish it (higher = closer to the target level)
+      let rank=0;for(let L=cfg.below;L>=0;L--){if(logicSolve(cages,NONE,L).solved)break;rank++;}
+      if(big&&rank===cfg.below+1)return p;
+      p.rank=rank*2+(big?1:0);
+    }
+    if(!fallback||(p.rank||0)>(fallback.rank||0))fallback=p;
   }
-  if(!best)return generate(diff);
-  delete best.score;return best;
+  if(!fallback)return generate(diff);
+  delete fallback.rank;return fallback;
 }
 
 // ---------- state ----------
@@ -466,7 +495,7 @@ function load(){
   return false;
 }
 function newGame(diff){
-  showOverlay("Generating "+diff+" puzzle…",null);
+  showOverlay("Generating "+diff+" puzzle…"+(diff==="expert"?"\nThis can take a few seconds.":""),null);
   setTimeout(()=>{
     P=generate(diff);delete P.ng;
     S={values:P.sol.map((v,i)=>P.given[i]?v:0),notes:new Array(81).fill(0),elapsed:0,diff,solved:false};
