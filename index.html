@@ -176,7 +176,8 @@ main{max-width:1000px;margin:0 auto;padding:0 16px 24px;display:flex;gap:24px;fl
       <summary>How to play</summary>
       Fill every row, column and 3×3 box with the digits 1–9. Each dashed cage must add up to the number in its corner, and no digit may repeat inside a cage.
       <br>Tap a cell, then a number. Turn on Notes to pencil in candidates.
-      <br><span class="kbd">Version 5 · Keyboard: 1–9 enter · Shift+1–9 or N notes · arrows move · Backspace erases · Ctrl+Z undo · P pause</span>
+      <br><b>Levels:</b> Easy needs only cage combinations and singles. Medium adds the 45 rule (a row, column or box adds up to 45). Hard needs the 45 rule across several rows or columns, and pairs. Expert may need longer chains of reasoning.
+      <br><span class="kbd">Version 6 · Keyboard: 1–9 enter · Shift+1–9 or N notes · arrows move · Backspace erases · Ctrl+Z undo · P pause</span>
     </details>
   </div>
 </main>
@@ -198,10 +199,10 @@ const COMBOS=[];for(let k=0;k<=9;k++){COMBOS.push([]);for(let s=0;s<=45;s++)COMB
 for(let m=0;m<512;m++){let s=0;for(let d=1;d<=9;d++)if(m&bit(d))s+=d;COMBOS[POP[m]][s].push(m);}
 function feas(avail,k,s){if(k<=0||s<=0||s>45)return 0;let u=0;for(const m of COMBOS[k][s])if((m&~avail)===0)u|=m;return u;}
 const DIFFS={
-  easy:  {sizes:[1,2,2,2,3,3],merge:false,attempts:4},
-  medium:{sizes:[2,2,3,3,3,4],merge:true,attempts:6},
-  hard:  {sizes:[2,3,3,4,4,5],merge:true,attempts:6},
-  expert:{sizes:[3,4,4,5,5,6],merge:true,attempts:5},
+  easy:  {sizes:[1,2,2,2,3,3],merge:false,attempts:6, okGivens:12,stepPenalty:0},
+  medium:{sizes:[2,2,2,3,3,4],merge:true, attempts:12,okGivens:3, stepPenalty:4},
+  hard:  {sizes:[2,3,3,4,4,5],merge:true, attempts:12,okGivens:2, stepPenalty:6},
+  expert:{sizes:[3,4,4,5,5,6],merge:true, attempts:6, okGivens:4, stepPenalty:8},
 };
 const rnd=n=>Math.random()*n|0;
 function shuffle(a){for(let i=a.length-1;i>0;i--){const j=rnd(i+1);[a[i],a[j]]=[a[j],a[i]];}return a;}
@@ -297,25 +298,158 @@ function solve(cages,cageOf,fixed,limit,nodeLimit){
   })();
   return{count:sols.length,sols,aborted};
 }
+// ---------- human-style solver (used to grade difficulty) ----------
+// Level 0 (Easy):   singles + each cage's possible combinations
+// Level 1 (Medium): + the 45 rule for single rows/columns/boxes + locked candidates
+// Level 2 (Hard):   + naked pairs/triples, hidden pairs, and the 45 rule over 2-3 rows/columns
+//                   (innies and outies)
+// Expert puzzles are the ones level 2 cannot finish.
+function hasMatch(masks){ // can each cell take a different digit from its mask?
+  const n=masks.length,owner=new Int8Array(10).fill(-1);
+  for(let j=0;j<n;j++){
+    let seen=0;
+    const aug=c=>{let m=masks[c]&~seen;while(m){const b=m&-m;m^=b;seen|=b;const d=digitOf(b);if(owner[d]<0||aug(owner[d])){owner[d]=c;return true;}}return false;};
+    if(!aug(j))return false;
+  }
+  return true;
+}
+function innieGroups(cages){
+  const out=[];
+  for(const u of UNITS){
+    const inUnit=new Set(u);let s=0;const covered=new Set();
+    for(const c of cages)if(c.cells.every(i=>inUnit.has(i))){s+=c.sum;c.cells.forEach(i=>covered.add(i));}
+    const rest=u.filter(i=>!covered.has(i));
+    if(rest.length>0&&rest.length<9&&covered.size>0)out.push({cells:rest,sum:45-s});
+  }
+  return out;
+}
+// Innies/outies for 1-3 adjacent rows or columns and single boxes: small groups of cells with a known total.
+function regionGroups(cages){
+  const out=[],regions=[];
+  for(let k=1;k<=3;k++)for(let s=0;s+k<=9;s++){
+    regions.push([...Array(81).keys()].filter(i=>ROW[i]>=s&&ROW[i]<s+k));
+    regions.push([...Array(81).keys()].filter(i=>COL[i]>=s&&COL[i]<s+k));}
+  for(let b=0;b<9;b++)regions.push([...Array(81).keys()].filter(i=>BOX[i]===b));
+  for(const R of regions){
+    const inR=new Set(R),k=R.length/9;let sIn=0,sPart=0;const covered=new Set(),outies=[];
+    for(const c of cages){const n=c.cells.filter(i=>inR.has(i)).length;if(!n)continue;
+      if(n===c.cells.length){sIn+=c.sum;c.cells.forEach(i=>covered.add(i));}
+      else{sPart+=c.sum;c.cells.forEach(i=>{if(!inR.has(i))outies.push(i);});}}
+    const innies=R.filter(i=>!covered.has(i));
+    if(k>1&&innies.length>=1&&innies.length<=4&&innies.length<R.length)out.push({cells:innies,sum:45*k-sIn});
+    if(outies.length>=1&&outies.length<=4)out.push({cells:outies,sum:sPart-(45*k-sIn)});
+  }
+  return out;
+}
+function logicSolve(cages,fixed,level){
+  const cand=new Int16Array(81).fill(511),val=new Int8Array(81);let bad=false,left=81;
+  const groups=cages.map(c=>({cells:c.cells,sum:c.sum}));
+  if(level>=1)groups.push(...innieGroups(cages));
+  const small=level>=2?regionGroups(cages):[];
+  const cgOf=new Int16Array(81);cages.forEach((c,j)=>c.cells.forEach(i=>cgOf[i]=j));
+  const clash=(a,b)=>ROW[a]===ROW[b]||COL[a]===COL[b]||BOX[a]===BOX[b]||cgOf[a]===cgOf[b];
+  const assign=(i,d)=>{if(val[i])return;val[i]=d;left--;const b=bit(d);cand[i]=b;for(const p of PEERS[i]){if(cand[p]&b){cand[p]&=~b;if(!cand[p])bad=true;}}};
+  const elim=(i,m)=>{if(cand[i]&m){cand[i]&=~m;if(!cand[i])bad=true;return true;}return false;};
+  for(let i=0;i<81;i++)if(fixed[i])assign(i,fixed[i]);
+  const unitOfCells=cells=>{const out=[];
+    if(cells.every(i=>ROW[i]===ROW[cells[0]]))out.push(UNITS[ROW[cells[0]]*3]);
+    if(cells.every(i=>COL[i]===COL[cells[0]]))out.push(UNITS[COL[cells[0]]*3+1]);
+    if(cells.every(i=>BOX[i]===BOX[cells[0]]))out.push(UNITS[BOX[cells[0]]*3+2]);
+    return out;};
+  for(let guard=0;guard<500&&left>0&&!bad;guard++){
+    let prog=false;
+    for(let i=0;i<81;i++)if(!val[i]&&POP[cand[i]]===1){assign(i,digitOf(cand[i]));prog=true;}
+    if(prog)continue;
+    for(const u of UNITS)for(let d=1;d<=9;d++){const b=bit(d);let where=-1,n=0;
+      for(const i of u){if(val[i]===d){n=-1;break;}if(cand[i]&b){n++;where=i;}}
+      if(n===1){assign(where,d);prog=true;}}
+    if(prog)continue;
+    for(const g of groups){
+      const n=g.cells.length,cm=g.cells.map(i=>cand[i]);let all=0;for(const c of cm)all|=c;
+      const union=new Array(n).fill(0);let req=511,any=false;
+      for(const m of COMBOS[n][g.sum]){
+        if((m&all)!==m)continue;const masks=cm.map(c=>c&m);if(masks.some(x=>!x)||!hasMatch(masks))continue;
+        any=true;req&=m;
+        for(let j=0;j<n;j++){let dm=masks[j]&~union[j];while(dm){const b=dm&-dm;dm^=b;if(hasMatch(masks.map((x,k)=>k===j?b:x&~b)))union[j]|=b;}}
+      }
+      if(!any){bad=true;break;}
+      g.cells.forEach((i,j)=>{if(elim(i,~union[j]&511))prog=true;});
+      if(level>=1){ // a digit the cage must contain, confined to one row/col/box, can't be elsewhere there
+        let r=req;while(r){const b=r&-r;r^=b;const holders=g.cells.filter(i=>cand[i]&b);
+          if(holders.length&&!holders.some(i=>val[i]))for(const u of unitOfCells(holders))for(const i of u)if(!g.cells.includes(i)&&elim(i,b))prog=true;}
+      }
+    }
+    if(prog||bad)continue;
+    for(const g of small){ // cells may repeat a digit unless they see each other
+      const n=g.cells.length,union=new Array(n).fill(0),pick=new Int8Array(n);let any=false;
+      (function rec(k,sum){
+        if(k===n){if(sum===g.sum){any=true;for(let j=0;j<n;j++)union[j]|=bit(pick[j]);}return;}
+        if(sum>=g.sum)return;
+        let m=cand[g.cells[k]];
+        for(let j=0;j<k;j++)if(clash(g.cells[j],g.cells[k]))m&=~bit(pick[j]);
+        while(m){const b=m&-m;m^=b;pick[k]=digitOf(b);rec(k+1,sum+pick[k]);}
+      })(0,0);
+      if(!any){bad=true;break;}
+      g.cells.forEach((i,j)=>{if(elim(i,~union[j]&511))prog=true;});
+    }
+    if(prog||bad)continue;
+    if(level>=1){ // locked candidates (pointing / claiming)
+      for(const u of UNITS)for(let d=1;d<=9;d++){const b=bit(d);const h=u.filter(i=>!val[i]&&(cand[i]&b));if(h.length<2)continue;
+        for(const v of unitOfCells(h))if(v!==u)for(const i of v)if(!u.includes(i)&&elim(i,b))prog=true;}
+      if(prog)continue;
+    }
+    if(level>=2){
+      for(const u of UNITS){
+        const open=u.filter(i=>!val[i]);
+        for(let x=0;x<open.length;x++)for(let y=x+1;y<open.length;y++){
+          const m2=cand[open[x]]|cand[open[y]];
+          if(POP[m2]===2)for(const i of open)if(i!==open[x]&&i!==open[y]&&elim(i,m2))prog=true;
+          for(let z=y+1;z<open.length;z++){const m3=m2|cand[open[z]];
+            if(POP[m3]===3)for(const i of open)if(i!==open[x]&&i!==open[y]&&i!==open[z]&&elim(i,m3))prog=true;}
+        }
+        for(let d1=1;d1<=9;d1++)for(let d2=d1+1;d2<=9;d2++){const b1=bit(d1),b2=bit(d2);
+          const h1=open.filter(i=>cand[i]&b1),h2=open.filter(i=>cand[i]&b2);
+          if(h1.length===2&&h2.length===2&&h1[0]===h2[0]&&h1[1]===h2[1])for(const i of h1)if(elim(i,~(b1|b2)&511))prog=true;}
+      }
+    }
+    if(!prog)break;
+  }
+  return{solved:!bad&&left===0,bad,val,cand};
+}
+const LEVEL={easy:0,medium:1,hard:2,expert:3};
+// Uniqueness check with the search solver, adding a starting digit where two answers differ.
+function makeUnique(sol,cages,cageOf,fixed){
+  for(let guard=0;guard<30;guard++){
+    const r=solve(cages,cageOf,fixed,2,80000);
+    if(!r.aborted&&r.count===1)return true;
+    let pool=[];
+    if(!r.aborted&&r.count===2){for(let i=0;i<81;i++)if(r.sols[0][i]!==r.sols[1][i])pool.push(i);}
+    else for(let i=0;i<81;i++)if(!fixed[i])pool.push(i);
+    const i=pool[rnd(pool.length)];fixed[i]=sol[i];
+  }
+  return false;
+}
 function generate(diff){
-  const cfg=DIFFS[diff];let best=null;
+  const cfg=DIFFS[diff],L=LEVEL[diff];let best=null;
   for(let a=0;a<cfg.attempts;a++){
     const sol=genSolution(),{cages,cageOf}=makeCages(sol,cfg),fixed=new Array(81).fill(0);
-    let unique=false;
-    for(let guard=0;guard<30;guard++){
-      const r=solve(cages,cageOf,fixed,2,80000);
-      if(!r.aborted&&r.count===1){unique=true;break;}
-      let pool=[];
-      if(!r.aborted&&r.count===2){for(let i=0;i<81;i++)if(r.sols[0][i]!==r.sols[1][i])pool.push(i);}
-      else for(let i=0;i<81;i++)if(!fixed[i])pool.push(i);
-      const i=pool[rnd(pool.length)];fixed[i]=sol[i];
-    }
-    if(!unique)continue;
-    const ng=fixed.filter(Boolean).length;
-    if(!best||ng<best.ng)best={sol,cages,cageOf,given:fixed.map(Boolean),ng};
-    if(ng===0)break;
+    if(L<3){
+      // Add starting digits until this level's techniques can finish the puzzle
+      // (a puzzle finished by sound logic has exactly one solution).
+      for(let guard=0;guard<81;guard++){
+        const r=logicSolve(cages,fixed,L);if(r.solved)break;
+        const pool=[];for(let i=0;i<81;i++)if(!r.val[i])pool.push(i);
+        const i=pool[rnd(pool.length)];fixed[i]=sol[i];
+      }
+    }else if(!makeUnique(sol,cages,cageOf,fixed))continue;
+    // Prefer puzzles the level below cannot finish, so each level is a real step up.
+    const step=L===0||!logicSolve(cages,fixed,L-1).solved;
+    const ng=fixed.filter(Boolean).length,score=ng+(step?0:cfg.stepPenalty);
+    if(!best||score<best.score)best={sol,cages,cageOf,given:fixed.map(Boolean),score};
+    if(step&&ng<=cfg.okGivens)break;
   }
-  return best||generate(diff);
+  if(!best)return generate(diff);
+  delete best.score;return best;
 }
 
 // ---------- state ----------
