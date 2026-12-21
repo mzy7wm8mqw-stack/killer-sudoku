@@ -177,7 +177,7 @@ main{max-width:1000px;margin:0 auto;padding:0 16px 24px;display:flex;gap:24px;fl
       Fill every row, column and 3×3 box with the digits 1–9. Each dashed cage must add up to the number in its corner, and no digit may repeat inside a cage.
       <br>Tap a cell, then a number. Turn on Notes to pencil in candidates.
       <br><b>Levels:</b> Easy needs only cage combinations and singles. Medium adds the 45 rule (a row, column or box adds up to 45). Hard needs the 45 rule across several rows or columns, and pairs. Expert may need longer chains of reasoning.
-      <br><span class="kbd">Version 6 · Keyboard: 1–9 enter · Shift+1–9 or N notes · arrows move · Backspace erases · Ctrl+Z undo · P pause</span>
+      <br><span class="kbd">Version 7 · Keyboard: 1–9 enter · Shift+1–9 or N notes · arrows move · Backspace erases · Ctrl+Z undo · P pause</span>
     </details>
   </div>
 </main>
@@ -566,7 +566,10 @@ function input(d){
 function toggleNote(d){const m=notesMode;notesMode=true;input(d);notesMode=m;render();}
 function erase(){if(!canEdit()||(!S.values[sel]&&!S.notes[sel]))return;snapshot();S.values[sel]=0;S.notes[sel]=0;afterMove();}
 function undo(){if(!P||!history.length||S.solved||paused)return;const h=history.pop();S.values=h.v;S.notes=h.n;afterMove();}
-function hint(){
+async function hint(){
+  if(!P||S.solved||paused)return;
+  const own=sel>=0&&!P.given[sel]&&S.values[sel]!==P.sol[sel];
+  if(!await ask(own?"Reveal the answer for the selected cell?":"Reveal the answer for a random cell?","Reveal"))return;
   if(!P||S.solved||paused)return;
   let i=sel;
   if(i<0||P.given[i]||S.values[i]===P.sol[i]){
