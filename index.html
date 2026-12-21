@@ -95,6 +95,7 @@ main{max-width:1000px;margin:0 auto;padding:0 16px 24px;display:flex;gap:24px;fl
 .row2 button{min-height:46px}
 .toggle{display:flex;align-items:center;gap:10px;font-size:15px;color:var(--muted);cursor:pointer;min-height:40px}
 .toggle input{width:20px;height:20px;accent-color:var(--accent)}
+.helper[hidden]{display:none}
 .helper{background:var(--panel);border-radius:12px;padding:10px 12px;font-size:15px;min-height:64px}
 .helper h3{margin:0 0 6px;font-size:14px}
 .combo{display:inline-block;margin:2px 10px 2px 0;font-variant-numeric:tabular-nums;letter-spacing:1px;font-size:16px}
@@ -161,6 +162,7 @@ main{max-width:1000px;margin:0 auto;padding:0 16px 24px;display:flex;gap:24px;fl
       <button id="newBtn" class="primary">New game</button>
     </div>
     <div class="helper" id="helper"></div>
+    <label class="toggle"><input type="checkbox" id="showHelper"> Show cage helper</label>
     <label class="toggle"><input type="checkbox" id="mistakes"> Highlight mistakes as I go</label>
     <details class="rules">
       <summary>How to play</summary>
@@ -312,13 +314,13 @@ function generate(diff){
 const KEY="killerSudoku.v1";
 let P=null; // puzzle {sol,cages,cageOf,given}
 let S=null; // {values,notes,elapsed,diff,solved}
-let sel=-1,notesMode=false,paused=false,showMistakes=false,flash=false,history=[];
+let sel=-1,notesMode=false,paused=false,showMistakes=false,showHelper=true,flash=false,history=[];
 const $=id=>document.getElementById(id);
 const boardEl=$("board"),cellEls=[];
 
-function save(){try{localStorage.setItem(KEY,JSON.stringify({P,S,showMistakes}));}catch(e){}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify({P,S,showMistakes,showHelper}));}catch(e){}}
 function load(){
-  try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.P&&d.S&&d.S.values.length===81){P=d.P;S=d.S;showMistakes=!!d.showMistakes;return true;}}catch(e){}
+  try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.P&&d.S&&d.S.values.length===81){P=d.P;S=d.S;showMistakes=!!d.showMistakes;showHelper=d.showHelper!==false;return true;}}catch(e){}
   return false;
 }
 function newGame(diff){
@@ -387,6 +389,8 @@ function render(){
   $("notesLbl").textContent=notesMode?"Notes on":"Notes";
   $("pad").classList.toggle("notesOn",notesMode);
   $("mistakes").checked=showMistakes;
+  $("showHelper").checked=showHelper;
+  $("helper").hidden=!showHelper;
   renderHelper();renderTimer();
 }
 function renderHelper(){
@@ -468,6 +472,7 @@ $("restartBtn").onclick=async()=>{if(!P||!await ask("Clear all your entries and 
 $("newBtn").onclick=()=>confirmNew($("diff").value);
 $("diff").onchange=e=>confirmNew(e.target.value);
 $("pauseBtn").onclick=togglePause;
+$("showHelper").onchange=e=>{showHelper=e.target.checked;render();save();};
 $("mistakes").onchange=e=>{showMistakes=e.target.checked;render();save();};
 document.addEventListener("keydown",e=>{
   if(e.target.tagName==="SELECT"||!$("modal").classList.contains("hidden"))return;
