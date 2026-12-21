@@ -168,7 +168,7 @@ main{max-width:1000px;margin:0 auto;padding:0 16px 24px;display:flex;gap:24px;fl
       <summary>How to play</summary>
       Fill every row, column and 3×3 box with the digits 1–9. Each dashed cage must add up to the number in its corner, and no digit may repeat inside a cage.
       <br>Tap a cell, then a number. Turn on Notes to pencil in candidates.
-      <br><span class="kbd">Keyboard: 1–9 enter · Shift+1–9 or N notes · arrows move · Backspace erases · Ctrl+Z undo · P pause</span>
+      <br><span class="kbd">Version 3 · Keyboard: 1–9 enter · Shift+1–9 or N notes · arrows move · Backspace erases · Ctrl+Z undo · P pause</span>
     </details>
   </div>
 </main>
@@ -497,7 +497,14 @@ window.addEventListener("pagehide",save);
 document.addEventListener("visibilitychange",()=>{if(document.hidden)save();});
 setPauseIcon();
 // Offline support when served over https (e.g. from a home-screen bookmark)
-try{if("serviceWorker" in navigator&&location.protocol==="https:")navigator.serviceWorker.register("sw.js").catch(()=>{});}catch(e){}
+// Checks for a new version each time the app comes back to the screen, and reloads into it (progress is saved first).
+try{if("serviceWorker" in navigator&&(location.protocol==="https:"||location.hostname==="localhost")){
+  const hadController=!!navigator.serviceWorker.controller;let reloading=false;
+  navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).then(reg=>{
+    document.addEventListener("visibilitychange",()=>{if(!document.hidden)reg.update().catch(()=>{});});
+  }).catch(()=>{});
+  navigator.serviceWorker.addEventListener("controllerchange",()=>{if(!hadController||reloading)return;reloading=true;save();location.reload();});
+}}catch(e){}
 
 if(load()){buildBoard();render();if(S.solved)showOverlay("Solved! 🎉\n"+fmt(S.elapsed),"New game",()=>newGame($("diff").value));}
 else newGame("medium");

@@ -1,5 +1,5 @@
 // Caches the app so it opens with no connection. Bump VERSION when files change.
-const VERSION = "ks-v2";
+const VERSION = "ks-v3";
 const FILES = ["./", "index.html", "manifest.webmanifest", "icon-180.png", "icon-192.png", "icon-512.png"];
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
@@ -11,7 +11,8 @@ self.addEventListener("activate", e => {
 self.addEventListener("fetch", e => {
   if (e.request.method !== "GET") return;
   e.respondWith(
-    fetch(e.request).then(r => {
+    // "no-cache" makes the browser check GitHub for a newer file instead of reusing its own copy.
+    fetch(e.request, {cache: "no-cache"}).then(r => {
       const copy = r.clone();
       caches.open(VERSION).then(c => c.put(e.request, copy));
       return r;
