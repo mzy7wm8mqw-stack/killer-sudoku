@@ -177,13 +177,14 @@ main{max-width:1000px;margin:0 auto;padding:0 16px 24px;display:flex;gap:24px;fl
       Fill every row, column and 3×3 box with the digits 1–9. Each dashed cage must add up to the number in its corner, and no digit may repeat inside a cage.
       <br>Tap a cell, then a number. Turn on Notes to pencil in candidates.
       <br><b>Levels:</b> Easy needs only cage combinations and singles. Medium adds the 45 rule (a row, column or box adds up to 45). Hard needs the 45 rule across several rows or columns, and pairs. Expert has much bigger cages and needs "what if" reasoning: try an option in a cell and see whether it breaks the puzzle. Every puzzle starts with an empty grid and can be solved by logic, without guessing.
-      <br><span class="kbd">Version 8 · Keyboard: 1–9 enter · Shift+1–9 or N notes · arrows move · Backspace erases · Ctrl+Z undo · P pause</span>
+      <br><span class="kbd">Version 9 · Keyboard: 1–9 enter · Shift+1–9 or N notes · arrows move · Backspace erases · Ctrl+Z undo · P pause</span>
     </details>
   </div>
 </main>
 <div id="modal" class="modal hidden" role="dialog" aria-modal="true"><div class="mbox"><p id="mText"></p><div class="mbtns"><button id="mNo">Cancel</button><button id="mYes" class="primary">OK</button></div></div></div>
-<script>
+<script id="engine">
 "use strict";
+// Puzzle engine: also runs inside a background worker (see "background puzzles" below).
 // ---------- constants ----------
 const ROW=[],COL=[],BOX=[];
 for(let i=0;i<81;i++){ROW[i]=i/9|0;COL[i]=i%9;BOX[i]=(ROW[i]/3|0)*3+(COL[i]/3|0);}
@@ -450,10 +451,10 @@ const cageIndex=cages=>{const co=new Array(81);cages.forEach((c,j)=>c.cells.forE
 const NONE=new Array(81).fill(0);
 // Puzzles start empty: only cages. If a layout is too hard for its level, or has more than one
 // answer, a big cage near the trouble is split in two; otherwise a new layout is tried.
-function generate(diff){
-  const cfg=DIFFS[diff],t0=performance.now();let fallback=null;
+function generate(diff,budget){
+  const cfg=DIFFS[diff],t0=performance.now(),limit=budget||cfg.budget;let fallback=null;
   // Keep trying new layouts for up to cfg.budget ms, then use the closest match found.
-  for(let a=0;a<1000&&!(fallback&&performance.now()-t0>cfg.budget);a++){
+  for(let a=0;a<3000&&!(fallback&&performance.now()-t0>limit);a++){
     const sol=genSolution();let {cages}=makeCages(sol,cfg);
     if(cages.some(c=>c.cells.length<2))continue;
     let ok=false;
@@ -463,6 +464,7 @@ function generate(diff){
       const co=cageIndex(cages),trouble=[];for(let i=0;i<81;i++)if(!r.val[i])trouble.push(co[i]);
       const js=[...new Set(trouble)].filter(j=>cages[j].cells.length>=4);
       if(!js.length||!splitCage(cages,sol,js[rnd(js.length)]))break;
+      cages=cages.slice(); // new array: groups cached for the old layout must not be reused
     }
     if(!ok)continue;
     // Solved by sound logic from an empty grid, so the answer is unique.
@@ -470,8 +472,8 @@ function generate(diff){
     const big=!cfg.minAvg||81/cages.length>=cfg.minAvg;
     if(cfg.below<0){if(big)return p;}
     else{
-      // rank = how many easier levels fail to finish it (higher = closer to the target level)
-      let rank=0;for(let L=cfg.below;L>=0;L--){if(logicSolve(cages,NONE,L).solved)break;rank++;}
+      // rank = the easiest level that can finish it (higher = closer to the target level)
+      let rank=0;while(rank<=cfg.below&&!logicSolve(cages,NONE,rank).solved)rank++;
       if(big&&rank===cfg.below+1)return p;
       p.rank=rank*2+(big?1:0);
     }
@@ -481,6 +483,9 @@ function generate(diff){
   delete fallback.rank;return fallback;
 }
 
+</script>
+<script>
+"use strict";
 // ---------- state ----------
 const KEY="killerSudoku.v1";
 let P=null; // puzzle {sol,cages,cageOf,given}
@@ -494,13 +499,43 @@ function load(){
   try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.P&&d.S&&d.S.values.length===81){P=d.P;S=d.S;showMistakes=!!d.showMistakes;showHelper=d.showHelper!==false;notesMode=!!d.notesMode;sel=Number.isInteger(d.sel)&&d.sel>=-1&&d.sel<81?d.sel:-1;history=Array.isArray(d.history)?d.history:[];return true;}}catch(e){}
   return false;
 }
+// ---------- background puzzles ----------
+// One ready-made puzzle per level is kept in storage, made on a background thread while you play,
+// so New game is instant. If workers are unavailable, puzzles are made on the main thread.
+const SPARE_KEY="killerSudoku.spares";
+const workerSrc=()=>document.getElementById("engine").textContent+"\nonmessage=e=>postMessage(generate(e.data.diff,e.data.budget));";
+let workerURL=null;
+function makeWorker(){try{workerURL=workerURL||URL.createObjectURL(new Blob([workerSrc()],{type:"text/javascript"}));return new Worker(workerURL);}catch(e){return null;}}
+function makePuzzle(diff,background){
+  return new Promise(res=>{
+    const w=makeWorker(),local=()=>setTimeout(()=>res(generate(diff)),40);
+    if(!w){local();return;}
+    w.onmessage=e=>{w.terminate();res(e.data);};
+    w.onerror=e=>{e.preventDefault&&e.preventDefault();w.terminate();local();};
+    w.postMessage({diff,budget:DIFFS[diff].budget*(background?4:1)});
+  });
+}
+function loadSpares(){try{return JSON.parse(localStorage.getItem(SPARE_KEY))||{};}catch(e){return{};}}
+function saveSpares(o){try{localStorage.setItem(SPARE_KEY,JSON.stringify(o));}catch(e){}}
+function takeSpare(diff){const o=loadSpares(),p=o[diff];if(!p)return null;delete o[diff];saveSpares(o);return p;}
+let filling=false;
+async function fillSpares(){
+  if(filling)return;filling=true;
+  try{for(const d of ["medium","easy","hard","expert"]){if(!loadSpares()[d]){const p=await makePuzzle(d,true);const o=loadSpares();o[d]=p;saveSpares(o);}}}
+  finally{filling=false;}
+}
+function startPuzzle(p,diff){
+  P=p;
+  S={values:P.sol.map((v,i)=>P.given[i]?v:0),notes:new Array(81).fill(0),elapsed:0,diff,solved:false};
+  history=[];sel=-1;paused=false;boardEl.style.visibility="";setPauseIcon();hideOverlay();buildBoard();render();save();
+}
+let pending=0;
 function newGame(diff){
+  const spare=takeSpare(diff);
+  if(spare){startPuzzle(spare,diff);fillSpares();return;}
+  const id=++pending;
   showOverlay("Generating "+diff+" puzzle…"+(diff==="expert"?"\nThis can take a few seconds.":""),null);
-  setTimeout(()=>{
-    P=generate(diff);delete P.ng;
-    S={values:P.sol.map((v,i)=>P.given[i]?v:0),notes:new Array(81).fill(0),elapsed:0,diff,solved:false};
-    history=[];sel=-1;paused=false;boardEl.style.visibility="";setPauseIcon();hideOverlay();buildBoard();render();save();
-  },40);
+  makePuzzle(diff).then(p=>{if(id!==pending)return;startPuzzle(p,diff);fillSpares();});
 }
 
 // ---------- board ----------
@@ -694,6 +729,7 @@ try{if("serviceWorker" in navigator&&(location.protocol==="https:"||location.hos
   navigator.serviceWorker.addEventListener("controllerchange",()=>{if(!hadController||reloading)return;reloading=true;save();location.reload();});
 }}catch(e){}
 
+setTimeout(fillSpares,1500);
 if(load()){buildBoard();render();if(S.solved)showOverlay("Solved! 🎉\n"+fmt(S.elapsed),"New game",()=>newGame($("diff").value));}
 else newGame("medium");
 </script>
