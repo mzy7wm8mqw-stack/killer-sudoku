@@ -21,7 +21,7 @@
   color-scheme:light;
   --bg:#f4f3ef; --panel:#ffffff; --ink:#1d2433; --muted:#6b7280; --line:#cfd3da; --thick:#1d2433;
   --cage:#6a7385; --sel:#bcd4ff; --peer:#eaf0fa; --same:#cfe0ff; --given:#1d2433; --user:#2754c5;
-  --err:#d93636; --errbg:#fde3e3; --accent:#2754c5; --onaccent:#fff; --btn:#e7e9ee; --btnh:#dde1e7;
+  --err:#d93636; --errbg:#fde3e3; --accent:#2754c5; --onaccent:#fff; --mine:#c45a00; --minebg:#fdebd9; --btn:#e7e9ee; --btnh:#dde1e7;
   --sat:env(safe-area-inset-top,0px); --sab:env(safe-area-inset-bottom,0px);
   --sal:env(safe-area-inset-left,0px); --sar:env(safe-area-inset-right,0px);
 }
@@ -29,13 +29,13 @@
   color-scheme:dark;
   --bg:#14171c; --panel:#1d2129; --ink:#e6e8ec; --muted:#9aa1ad; --line:#363c48; --thick:#c9cdd4;
   --cage:#8a93a4; --sel:#2f4a7a; --peer:#232a36; --same:#2c3d5f; --given:#eef0f3; --user:#8fb0ff;
-  --err:#ff6b6b; --errbg:#4a2328; --accent:#8fb0ff; --onaccent:#10151f; --btn:#2a2f39; --btnh:#343a46;
+  --err:#ff6b6b; --errbg:#4a2328; --accent:#8fb0ff; --onaccent:#10151f; --mine:#ffa04d; --minebg:#3d2a17; --btn:#2a2f39; --btnh:#343a46;
 }}
 :root[data-theme=dark]{
   color-scheme:dark;
   --bg:#14171c; --panel:#1d2129; --ink:#e6e8ec; --muted:#9aa1ad; --line:#363c48; --thick:#c9cdd4;
   --cage:#8a93a4; --sel:#2f4a7a; --peer:#232a36; --same:#2c3d5f; --given:#eef0f3; --user:#8fb0ff;
-  --err:#ff6b6b; --errbg:#4a2328; --accent:#8fb0ff; --onaccent:#10151f; --btn:#2a2f39; --btnh:#343a46;
+  --err:#ff6b6b; --errbg:#4a2328; --accent:#8fb0ff; --onaccent:#10151f; --mine:#ffa04d; --minebg:#3d2a17; --btn:#2a2f39; --btnh:#343a46;
 }
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html{touch-action:manipulation;-webkit-text-size-adjust:100%;text-size-adjust:100%}
@@ -105,8 +105,16 @@ main{max-width:1000px;margin:0 auto;padding:0 16px 24px;display:flex;gap:24px;fl
 .helper[hidden]{display:none}
 .helper{background:var(--panel);border-radius:12px;padding:10px 12px;font-size:15px;min-height:64px}
 .helper h3{margin:0 0 6px;font-size:14px}
-.combo{display:inline-block;margin:2px 10px 2px 0;font-variant-numeric:tabular-nums;letter-spacing:1px;font-size:16px}
-.combo.no{opacity:.3;text-decoration:line-through}
+.combos{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 6px}
+.combo{font:inherit;font-variant-numeric:tabular-nums;letter-spacing:1px;font-size:17px;min-width:52px;min-height:40px;padding:6px 10px;
+  border-radius:8px;background:var(--btn);color:var(--ink);text-decoration-thickness:2px}
+/* ruled out automatically by digits already in the cage: grey */
+.combo.no{color:var(--muted);opacity:.55;text-decoration:line-through}
+/* crossed out by you: orange, with an orange strike */
+.combo.mine{color:var(--mine);background:var(--minebg);text-decoration:line-through;text-decoration-color:var(--mine);opacity:1}
+.legend{font-size:12px;color:var(--muted);display:flex;flex-wrap:wrap;gap:4px 12px}
+.legend i{font-style:normal;text-decoration:line-through;text-decoration-thickness:2px}
+.legend .lg-no{opacity:.6}.legend .lg-mine{color:var(--mine);text-decoration-color:var(--mine)}
 .rules{font-size:14px;color:var(--muted);line-height:1.5}
 .rules summary{cursor:pointer;color:var(--ink);min-height:36px;display:flex;align-items:center}
 .kbd{font-size:13px;color:var(--muted)}
@@ -175,9 +183,9 @@ main{max-width:1000px;margin:0 auto;padding:0 16px 24px;display:flex;gap:24px;fl
     <details class="rules">
       <summary>How to play</summary>
       Fill every row, column and 3×3 box with the digits 1–9. Each dashed cage must add up to the number in its corner, and no digit may repeat inside a cage.
-      <br>Tap a cell, then a number. Turn on Notes to pencil in candidates.
+      <br>Tap a cell, then a number. Turn on Notes to pencil in candidates. In the cage helper, tap a combination to cross it out (orange); tap it again to bring it back.
       <br><b>Levels:</b> Easy needs only cage combinations and singles. Medium adds the 45 rule (a row, column or box adds up to 45). Hard needs the 45 rule across several rows or columns, and pairs. Expert has much bigger cages and needs "what if" reasoning: try an option in a cell and see whether it breaks the puzzle. Every puzzle starts with an empty grid and can be solved by logic, without guessing.
-      <br><span class="kbd">Version 9 · Keyboard: 1–9 enter · Shift+1–9 or N notes · arrows move · Backspace erases · Ctrl+Z undo · P pause</span>
+      <br><span class="kbd">Version 10 · Keyboard: 1–9 enter · Shift+1–9 or N notes · arrows move · Backspace erases · Ctrl+Z undo · P pause</span>
     </details>
   </div>
 </main>
@@ -526,7 +534,7 @@ async function fillSpares(){
 }
 function startPuzzle(p,diff){
   P=p;
-  S={values:P.sol.map((v,i)=>P.given[i]?v:0),notes:new Array(81).fill(0),elapsed:0,diff,solved:false};
+  S={values:P.sol.map((v,i)=>P.given[i]?v:0),notes:new Array(81).fill(0),crossed:{},elapsed:0,diff,solved:false};
   history=[];sel=-1;paused=false;boardEl.style.visibility="";setPauseIcon();hideOverlay();buildBoard();render();save();
 }
 let pending=0;
@@ -606,15 +614,27 @@ function renderHelper(){
   let placed=0;cg.cells.forEach(i=>{if(S.values[i])placed|=bit(S.values[i]);});
   const list=COMBOS[k][cg.sum];
   let html="<h3>Cage: "+cg.sum+" in "+k+" cell"+(k>1?"s":"")+" · "+list.length+" combination"+(list.length!==1?"s":"")+"</h3>";
-  if(list.length>40)html+="<span class='kbd'>Too many to list — narrow it down first.</span>";
-  else for(const m of list){let t="";for(let d=1;d<=9;d++)if(m&bit(d))t+=d;html+="<span class='combo"+((placed&~m)?" no":"")+"'>"+t+"</span>";}
+  const mine=crossedFor(P.cageOf[sel]);
+  html+="<div class='combos'>";
+  for(const m of list){let t="";for(let d=1;d<=9;d++)if(m&bit(d))t+=d;
+    const you=mine.includes(m),auto=(placed&~m)!==0;
+    html+="<button class='combo"+(you?" mine":auto?" no":"")+"' data-m='"+m+"' aria-pressed='"+you+"' title='"+(you?"Tap to restore":"Tap to cross out")+"'>"+t+"</button>";}
+  html+="</div><div class='legend'><span>Tap to cross out, tap again to restore</span><span><i class='lg-mine'>orange</i> crossed out by you</span><span><i class='lg-no'>grey</i> ruled out by your digits</span></div>";
   h.innerHTML=html;
 }
 const fmt=t=>{const h=t/3600|0,m=(t/60|0)%60,s=t%60;return(h?h+":"+String(m).padStart(2,"0"):String(m).padStart(2,"0"))+":"+String(s).padStart(2,"0");};
 function renderTimer(){$("timer").textContent=fmt(S?S.elapsed:0);}
 
 // ---------- actions ----------
-function snapshot(){history.push({v:S.values.slice(),n:S.notes.slice()});if(history.length>200)history.shift();}
+function crossedFor(j){S.crossed=S.crossed||{};return S.crossed[j]||[];}
+function toggleCombo(m){
+  if(!P||S.solved||paused||sel<0)return;
+  const j=P.cageOf[sel],list=crossedFor(j).slice(),k=list.indexOf(m);
+  snapshot();if(k>=0)list.splice(k,1);else list.push(m);
+  if(list.length)S.crossed[j]=list;else delete S.crossed[j];
+  render();save();
+}
+function snapshot(){history.push({v:S.values.slice(),n:S.notes.slice(),c:JSON.stringify(S.crossed||{})});if(history.length>200)history.shift();}
 function canEdit(){return P&&!S.solved&&!paused&&sel>=0&&!P.given[sel];}
 function input(d){
   if(!canEdit())return;
@@ -629,7 +649,7 @@ function input(d){
 }
 function toggleNote(d){const m=notesMode;notesMode=true;input(d);notesMode=m;render();}
 function erase(){if(!canEdit()||(!S.values[sel]&&!S.notes[sel]))return;snapshot();S.values[sel]=0;S.notes[sel]=0;afterMove();}
-function undo(){if(!P||!history.length||S.solved||paused)return;const h=history.pop();S.values=h.v;S.notes=h.n;afterMove();}
+function undo(){if(!P||!history.length||S.solved||paused)return;const h=history.pop();S.values=h.v;S.notes=h.n;if(h.c!==undefined)S.crossed=JSON.parse(h.c);afterMove();}
 async function hint(){
   if(!P||S.solved||paused)return;
   const own=sel>=0&&!P.given[sel]&&S.values[sel]!==P.sol[sel];
@@ -691,8 +711,9 @@ $("checkBtn").onclick=()=>{
   flashTimer=setTimeout(()=>{flash=false;render();},5000);
 };
 $("restartBtn").onclick=async()=>{if(!P||!await ask("Clear all your entries and restart this puzzle?","Restart"))return;if(paused)togglePause();
-  snapshot();S.values=P.sol.map((v,i)=>P.given[i]?v:0);S.notes.fill(0);S.solved=false;S.elapsed=0;hideOverlay();afterMove();};
+  snapshot();S.values=P.sol.map((v,i)=>P.given[i]?v:0);S.notes.fill(0);S.crossed={};S.solved=false;S.elapsed=0;hideOverlay();afterMove();};
 $("newBtn").onclick=()=>confirmNew($("diff").value);
+$("helper").addEventListener("click",e=>{const b=e.target.closest(".combo");if(b)toggleCombo(+b.dataset.m);});
 $("diff").onchange=e=>confirmNew(e.target.value);
 $("pauseBtn").onclick=togglePause;
 $("showHelper").onchange=e=>{showHelper=e.target.checked;render();save();};
