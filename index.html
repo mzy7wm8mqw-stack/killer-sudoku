@@ -115,6 +115,23 @@ main{max-width:1000px;margin:0 auto;padding:0 16px 24px;display:flex;gap:24px;fl
 .legend{font-size:12px;color:var(--muted);display:flex;flex-wrap:wrap;gap:4px 12px}
 .legend i{font-style:normal;text-decoration:line-through;text-decoration-thickness:2px}
 .legend .lg-no{opacity:.6}.legend .lg-mine{color:var(--mine);text-decoration-color:var(--mine)}
+.calc{background:var(--panel);border-radius:12px;padding:4px 12px 10px;font-size:15px}
+.calc summary{cursor:pointer;font-weight:650;font-size:14px;min-height:40px;display:flex;align-items:center}
+.calcrow{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px;margin:4px 0 10px}
+.calcrow label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}
+#cTotal{font:inherit;font-size:17px;width:84px;min-height:42px;padding:6px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.stepper{display:flex;align-items:center;gap:4px}
+.stepper button{min-width:42px;min-height:42px;padding:0;font-size:20px}
+.stepper output{min-width:28px;text-align:center;font-size:17px;font-weight:600;color:var(--ink)}
+.calc .dlabel{font-size:13px;color:var(--muted);margin:6px 0 4px}
+.digits{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:4px}
+.digits button{min-height:38px;padding:0;font-size:16px;font-weight:600}
+.digits button.inc{background:var(--accent);color:var(--onaccent)}
+.digits button.exc{background:var(--errbg);color:var(--err);text-decoration:line-through}
+#cOut{margin-top:10px}
+.cinfo{font-size:13px;color:var(--muted);margin-top:4px}
+.calcfoot{display:flex;gap:8px;margin-top:8px}
+.calcfoot button{min-height:40px;font-size:14px}
 .rules{font-size:14px;color:var(--muted);line-height:1.5}
 .rules summary{cursor:pointer;color:var(--ink);min-height:36px;display:flex;align-items:center}
 .kbd{font-size:13px;color:var(--muted)}
@@ -178,14 +195,25 @@ main{max-width:1000px;margin:0 auto;padding:0 16px 24px;display:flex;gap:24px;fl
       <button id="newBtn" class="primary">New game</button>
     </div>
     <div class="helper" id="helper"></div>
+    <details class="calc" id="calc">
+      <summary>Combination calculator</summary>
+      <div class="calcrow">
+        <label>Total<input id="cTotal" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="2" autocomplete="off" placeholder="e.g. 17" aria-label="Total"></label>
+        <label>Cells<span class="stepper"><button id="cMinus" aria-label="Fewer cells">−</button><output id="cCells">3</output><button id="cPlus" aria-label="More cells">+</button></span></label>
+      </div>
+      <div class="dlabel">Must include (tap again to exclude, a third time to clear)</div>
+      <div class="digits" id="cDigits"></div>
+      <div id="cOut"></div>
+      <div class="calcfoot"><button id="cFromCage">Use selected cage</button><button id="cClear">Clear</button></div>
+    </details>
     <label class="toggle"><input type="checkbox" id="showHelper"> Show cage helper</label>
     <label class="toggle"><input type="checkbox" id="mistakes"> Highlight mistakes as I go</label>
     <details class="rules">
       <summary>How to play</summary>
       Fill every row, column and 3×3 box with the digits 1–9. Each dashed cage must add up to the number in its corner, and no digit may repeat inside a cage.
-      <br>Tap a cell, then a number. Turn on Notes to pencil in candidates. In the cage helper, tap a combination to cross it out (orange); tap it again to bring it back.
+      <br>Tap a cell, then a number. Turn on Notes to pencil in candidates. In the cage helper, tap a combination to cross it out (orange); tap it again to bring it back. The combination calculator lists the combinations for any total and number of cells, which helps with the 45 rule.
       <br><b>Levels:</b> Easy needs only cage combinations and singles. Medium adds the 45 rule (a row, column or box adds up to 45). Hard needs the 45 rule across several rows or columns, and pairs. Expert has much bigger cages and needs "what if" reasoning: try an option in a cell and see whether it breaks the puzzle. Every puzzle starts with an empty grid and can be solved by logic, without guessing.
-      <br><span class="kbd">Version 10 · Keyboard: 1–9 enter · Shift+1–9 or N notes · arrows move · Backspace erases · Ctrl+Z undo · P pause</span>
+      <br><span class="kbd">Version 11 · Keyboard: 1–9 enter · Shift+1–9 or N notes · arrows move · Backspace erases · Ctrl+Z undo · P pause</span>
     </details>
   </div>
 </main>
@@ -206,6 +234,7 @@ const digitOf=b=>32-Math.clz32(b);
 // COMBOS[k][s] = masks of k distinct digits summing to s
 const COMBOS=[];for(let k=0;k<=9;k++){COMBOS.push([]);for(let s=0;s<=45;s++)COMBOS[k].push([]);}
 for(let m=0;m<512;m++){let s=0;for(let d=1;d<=9;d++)if(m&bit(d))s+=d;COMBOS[POP[m]][s].push(m);}
+{const key=m=>{let t="";for(let d=1;d<=9;d++)if(m&bit(d))t+=d;return t;};for(const row of COMBOS)for(const l of row)l.sort((a,b)=>key(a)<key(b)?-1:1);}
 function feas(avail,k,s){if(k<=0||s<=0||s>45)return 0;let u=0;for(const m of COMBOS[k][s])if((m&~avail)===0)u|=m;return u;}
 const DIFFS={
   // logic: techniques allowed (see logicSolve); below: a level that must NOT be able to finish it
@@ -714,12 +743,59 @@ $("restartBtn").onclick=async()=>{if(!P||!await ask("Clear all your entries and 
   snapshot();S.values=P.sol.map((v,i)=>P.given[i]?v:0);S.notes.fill(0);S.crossed={};S.solved=false;S.elapsed=0;hideOverlay();afterMove();};
 $("newBtn").onclick=()=>confirmNew($("diff").value);
 $("helper").addEventListener("click",e=>{const b=e.target.closest(".combo");if(b)toggleCombo(+b.dataset.m);});
+// ---------- combination calculator ----------
+// Try any total and cell count (e.g. for the 45 rule). inc/exc are digit bitmasks; crossed are
+// combinations you've crossed out here. Kept separately from the game so it survives new games.
+const CALC_KEY="killerSudoku.calc";
+let calc={t:"",k:3,inc:0,exc:0,crossed:[],open:false};
+try{Object.assign(calc,JSON.parse(localStorage.getItem(CALC_KEY))||{});}catch(e){}
+const saveCalc=()=>{try{localStorage.setItem(CALC_KEY,JSON.stringify(calc));}catch(e){}};
+for(let d=1;d<=9;d++){const b=document.createElement("button");b.textContent=d;b.dataset.d=d;$("cDigits").appendChild(b);}
+const digitsOf=m=>{let t="";for(let d=1;d<=9;d++)if(m&bit(d))t+=d;return t;};
+function renderCalc(){
+  $("cTotal").value=calc.t;$("cCells").textContent=calc.k;$("calc").open=!!calc.open;
+  $("cMinus").disabled=calc.k<=1;$("cPlus").disabled=calc.k>=9;
+  $("cDigits").querySelectorAll("button").forEach(b=>{const m=bit(+b.dataset.d);
+    b.className=calc.inc&m?"inc":calc.exc&m?"exc":"";
+    b.setAttribute("aria-label",b.dataset.d+(calc.inc&m?" must be included":calc.exc&m?" excluded":""));});
+  const out=$("cOut"),t=+calc.t,k=calc.k;
+  if(!calc.t){out.innerHTML="<span class='kbd'>Enter a total to see the combinations.</span>";return;}
+  const lo=k*(k+1)/2,hi=k*(19-k)/2;
+  if(!(t>=lo&&t<=hi)){out.innerHTML="<span class='kbd'>No combinations: "+k+" different digits add up to between "+lo+" and "+hi+".</span>";return;}
+  const list=COMBOS[k][t].filter(m=>(m&calc.inc)===calc.inc&&!(m&calc.exc));
+  let html="<h3 style='margin:0 0 6px;font-size:14px'>"+t+" in "+k+" cell"+(k>1?"s":"")+" · "+list.length+" combination"+(list.length!==1?"s":"")+"</h3>";
+  if(!list.length){out.innerHTML=html+"<span class='kbd'>None fit the digits you included or excluded.</span>";return;}
+  html+="<div class='combos'>";
+  let all=511,any=0;
+  for(const m of list){const you=calc.crossed.includes(m);
+    if(!you){all&=m;any|=m;}
+    html+="<button class='combo"+(you?" mine":"")+"' data-m='"+m+"' aria-pressed='"+you+"'>"+digitsOf(m)+"</button>";}
+  html+="</div>";
+  if(any)html+="<div class='cinfo'>Not crossed out: in every one: <b>"+(digitsOf(all)||"none")+"</b> · can appear: <b>"+digitsOf(any)+"</b> · never: <b>"+(digitsOf(511&~any)||"none")+"</b></div>";
+  else html+="<div class='cinfo'>All crossed out.</div>";
+  out.innerHTML=html;
+}
+const calcChanged=(resetCrossed)=>{if(resetCrossed)calc.crossed=[];saveCalc();renderCalc();};
+$("cTotal").addEventListener("input",e=>{const v=e.target.value.replace(/\D/g,"").slice(0,2);calc.t=v;if(e.target.value!==v)e.target.value=v;calc.crossed=[];saveCalc();renderCalc();});
+$("cMinus").onclick=()=>{if(calc.k>1){calc.k--;calcChanged(true);}};
+$("cPlus").onclick=()=>{if(calc.k<9){calc.k++;calcChanged(true);}};
+$("cDigits").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;const m=bit(+b.dataset.d);
+  if(calc.inc&m){calc.inc&=~m;calc.exc|=m;}else if(calc.exc&m){calc.exc&=~m;}else calc.inc|=m;calcChanged(false);});
+$("cOut").addEventListener("click",e=>{const b=e.target.closest(".combo");if(!b)return;const m=+b.dataset.m,i=calc.crossed.indexOf(m);
+  if(i>=0)calc.crossed.splice(i,1);else calc.crossed.push(m);calcChanged(false);});
+$("cFromCage").onclick=()=>{
+  if(!P||sel<0){$("cOut").innerHTML="<span class='kbd'>Select a cell on the board first.</span>";return;}
+  const cg=P.cages[P.cageOf[sel]];let placed=0;cg.cells.forEach(i=>{if(S.values[i])placed|=bit(S.values[i]);});
+  Object.assign(calc,{t:String(cg.sum),k:cg.cells.length,inc:placed,exc:0,crossed:[]});calcChanged(false);};
+$("cClear").onclick=()=>{Object.assign(calc,{t:"",k:3,inc:0,exc:0,crossed:[]});calcChanged(false);};
+$("calc").addEventListener("toggle",()=>{calc.open=$("calc").open;saveCalc();});
+renderCalc();
 $("diff").onchange=e=>confirmNew(e.target.value);
 $("pauseBtn").onclick=togglePause;
 $("showHelper").onchange=e=>{showHelper=e.target.checked;render();save();};
 $("mistakes").onchange=e=>{showMistakes=e.target.checked;render();save();};
 document.addEventListener("keydown",e=>{
-  if(e.target.tagName==="SELECT"||!$("modal").classList.contains("hidden"))return;
+  if(e.target.tagName==="SELECT"||(e.target.tagName==="INPUT"&&e.target.type!=="checkbox")||!$("modal").classList.contains("hidden"))return;
   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="z"){e.preventDefault();undo();return;}
   if(e.ctrlKey||e.metaKey||e.altKey)return;
   const m=/^(Digit|Numpad)([1-9])$/.exec(e.code);
