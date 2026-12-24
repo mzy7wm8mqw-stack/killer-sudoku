@@ -74,7 +74,9 @@ main{max-width:1000px;margin:0 auto;padding:0 16px 24px;display:flex;gap:24px;fl
 .cage.active{border-color:var(--accent);border-style:solid}
 .sum{position:absolute;top:1px;left:2px;font-size:max(9px,2.3cqw);line-height:1;padding:1px 2px 1px 1px;background:inherit;z-index:2;font-weight:650;color:var(--ink)}
 .sum.bad{color:var(--err)}
-.notes{position:absolute;inset:9% 11% 6% 11%;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);font-size:max(8px,2.3cqw);
+/* Same spot in every cell (sized from the board width, not the cell, so thick box lines and
+   cage totals never shift it): starts below where a cage total sits, so all notes line up. */
+.notes{position:absolute;top:max(11px,3cqw);left:1.25cqw;width:8.6cqw;height:calc(10cqw - max(11px,3cqw));display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);font-size:max(8px,2.3cqw);
   color:var(--muted);z-index:3;text-align:center;align-items:center;line-height:1;font-weight:500}
 .overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:color-mix(in srgb,var(--bg) 90%,transparent);z-index:10;border-radius:4px}
 .overlay.hidden,.modal.hidden{display:none}
@@ -97,8 +99,6 @@ main{max-width:1000px;margin:0 auto;padding:0 16px 24px;display:flex;gap:24px;fl
 .pad button{font-size:26px;padding:0;min-height:56px;font-weight:600;position:relative;background:var(--panel);color:var(--user);box-shadow:0 1px 0 var(--line)}
 .pad.notesOn button{color:var(--muted);font-weight:500}
 .pad.neverOn button{color:var(--err);font-weight:500;text-decoration:line-through;text-decoration-thickness:2px}
-/* cells holding a cage total: drop the small digits below the total */
-.cell.hasSum .notes{inset:30% 11% 3% 11%}
 .notes .nv{color:var(--err);text-decoration:line-through;text-decoration-thickness:1px;font-weight:700}
 .tools button.on.nvbtn{background:var(--err);color:#fff}
 .pad button small{position:absolute;right:4px;bottom:3px;font-size:10px;color:var(--muted);font-weight:500}
@@ -219,7 +219,7 @@ main{max-width:1000px;margin:0 auto;padding:0 16px 24px;display:flex;gap:24px;fl
       Fill every row, column and 3×3 box with the digits 1–9. Each dashed cage must add up to the number in its corner, and no digit may repeat inside a cage.
       <br>Tap a cell, then a number. Turn on Notes to pencil in digits a cell might be, or Never (red, struck through) to mark digits it can never be. Both share the same small spots in the cell, so a digit is either a note or a never mark. In the cage helper, tap a combination to cross it out (orange); tap it again to bring it back. The combination calculator lists the combinations for any total and number of cells, which helps with the 45 rule.
       <br><b>Levels:</b> Easy needs only cage combinations and singles. Medium adds the 45 rule (a row, column or box adds up to 45). Hard needs the 45 rule across several rows or columns, and pairs. Expert has much bigger cages and needs "what if" reasoning: try an option in a cell and see whether it breaks the puzzle. Every puzzle starts with an empty grid and can be solved by logic, without guessing.
-      <br><span class="kbd">Version 12 · Keyboard: 1–9 enter · Shift+1–9 or N notes · X never · arrows move · Backspace erases · Ctrl+Z undo · P pause</span>
+      <br><span class="kbd">Version 13 · Keyboard: 1–9 enter · Shift+1–9 or N notes · X never · arrows move · Backspace erases · Ctrl+Z undo · P pause</span>
     </details>
   </div>
 </main>
