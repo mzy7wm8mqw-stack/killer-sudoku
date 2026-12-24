@@ -74,7 +74,7 @@ main{max-width:1000px;margin:0 auto;padding:0 16px 24px;display:flex;gap:24px;fl
 .cage.active{border-color:var(--accent);border-style:solid}
 .sum{position:absolute;top:1px;left:2px;font-size:max(9px,2.3cqw);line-height:1;padding:1px 2px 1px 1px;background:inherit;z-index:2;font-weight:650;color:var(--ink)}
 .sum.bad{color:var(--err)}
-.notes{position:absolute;inset:18% 4% 2% 4%;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);font-size:max(8px,2.3cqw);
+.notes{position:absolute;inset:9% 11% 6% 11%;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);font-size:max(8px,2.3cqw);
   color:var(--muted);z-index:3;text-align:center;align-items:center;line-height:1;font-weight:500}
 .overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:color-mix(in srgb,var(--bg) 90%,transparent);z-index:10;border-radius:4px}
 .overlay.hidden,.modal.hidden{display:none}
@@ -89,13 +89,18 @@ main{max-width:1000px;margin:0 auto;padding:0 16px 24px;display:flex;gap:24px;fl
 #ovText{font-size:20px;margin-bottom:14px;white-space:pre-line}
 .ovbox button{min-height:44px;padding:10px 22px}
 .side{width:min(94vw,340px);display:flex;flex-direction:column;gap:10px}
-.tools{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
-.tools button{display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 2px 6px;font-size:12px;min-height:52px;background:transparent;color:var(--ink)}
+.tools{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}
+.tools button{display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 0 6px;font-size:12px;white-space:nowrap;min-height:52px;background:transparent;color:var(--ink)}
 .tools button svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .tools button.on{background:var(--accent);color:var(--onaccent)}
 .pad{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:5px}
 .pad button{font-size:26px;padding:0;min-height:56px;font-weight:600;position:relative;background:var(--panel);color:var(--user);box-shadow:0 1px 0 var(--line)}
 .pad.notesOn button{color:var(--muted);font-weight:500}
+.pad.neverOn button{color:var(--err);font-weight:500;text-decoration:line-through;text-decoration-thickness:2px}
+/* cells holding a cage total: drop the small digits below the total */
+.cell.hasSum .notes{inset:30% 11% 3% 11%}
+.notes .nv{color:var(--err);text-decoration:line-through;text-decoration-thickness:1px;font-weight:700}
+.tools button.on.nvbtn{background:var(--err);color:#fff}
 .pad button small{position:absolute;right:4px;bottom:3px;font-size:10px;color:var(--muted);font-weight:500}
 .pad button.done{opacity:.25}
 .row2{display:grid;grid-template-columns:1fr 1.4fr;gap:8px}
@@ -186,6 +191,7 @@ main{max-width:1000px;margin:0 auto;padding:0 16px 24px;display:flex;gap:24px;fl
       <button id="undoBtn" title="Undo (Ctrl+Z)"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>Undo</button>
       <button id="eraseBtn" title="Erase (Backspace)"><svg viewBox="0 0 24 24"><path d="M20 20H7L3 16a2 2 0 0 1 0-2.8L13.2 3a2 2 0 0 1 2.8 0L21 8a2 2 0 0 1 0 2.8L11 20"/><path d="m6 11 7 7"/></svg>Erase</button>
       <button id="notesBtn" title="Pencil notes (N)"><svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg><span id="notesLbl">Notes</span></button>
+      <button id="neverBtn" class="nvbtn" title="Mark digits a cell can never be (X)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m5.7 5.7 12.6 12.6"/></svg><span id="neverLbl">Never</span></button>
       <button id="hintBtn" title="Reveal a cell"><svg viewBox="0 0 24 24"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.3 1 2.3h6c0-1 .4-1.8 1-2.3A7 7 0 0 0 12 2Z"/></svg>Hint</button>
       <button id="checkBtn" title="Flash wrong cells"><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>Check</button>
     </div>
@@ -211,9 +217,9 @@ main{max-width:1000px;margin:0 auto;padding:0 16px 24px;display:flex;gap:24px;fl
     <details class="rules">
       <summary>How to play</summary>
       Fill every row, column and 3×3 box with the digits 1–9. Each dashed cage must add up to the number in its corner, and no digit may repeat inside a cage.
-      <br>Tap a cell, then a number. Turn on Notes to pencil in candidates. In the cage helper, tap a combination to cross it out (orange); tap it again to bring it back. The combination calculator lists the combinations for any total and number of cells, which helps with the 45 rule.
+      <br>Tap a cell, then a number. Turn on Notes to pencil in digits a cell might be, or Never (red, struck through) to mark digits it can never be. Both share the same small spots in the cell, so a digit is either a note or a never mark. In the cage helper, tap a combination to cross it out (orange); tap it again to bring it back. The combination calculator lists the combinations for any total and number of cells, which helps with the 45 rule.
       <br><b>Levels:</b> Easy needs only cage combinations and singles. Medium adds the 45 rule (a row, column or box adds up to 45). Hard needs the 45 rule across several rows or columns, and pairs. Expert has much bigger cages and needs "what if" reasoning: try an option in a cell and see whether it breaks the puzzle. Every puzzle starts with an empty grid and can be solved by logic, without guessing.
-      <br><span class="kbd">Version 11 · Keyboard: 1–9 enter · Shift+1–9 or N notes · arrows move · Backspace erases · Ctrl+Z undo · P pause</span>
+      <br><span class="kbd">Version 12 · Keyboard: 1–9 enter · Shift+1–9 or N notes · X never · arrows move · Backspace erases · Ctrl+Z undo · P pause</span>
     </details>
   </div>
 </main>
@@ -527,13 +533,13 @@ function generate(diff,budget){
 const KEY="killerSudoku.v1";
 let P=null; // puzzle {sol,cages,cageOf,given}
 let S=null; // {values,notes,elapsed,diff,solved}
-let sel=-1,notesMode=false,paused=false,showMistakes=false,showHelper=true,flash=false,history=[];
+let sel=-1,notesMode=false,neverMode=false,paused=false,showMistakes=false,showHelper=true,flash=false,history=[];
 const $=id=>document.getElementById(id);
 const boardEl=$("board"),cellEls=[];
 
-function save(){try{localStorage.setItem(KEY,JSON.stringify({P,S,showMistakes,showHelper,notesMode,sel,history:history.slice(-200)}));}catch(e){}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify({P,S,showMistakes,showHelper,notesMode,neverMode,sel,history:history.slice(-200)}));}catch(e){}}
 function load(){
-  try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.P&&d.S&&d.S.values.length===81){P=d.P;S=d.S;showMistakes=!!d.showMistakes;showHelper=d.showHelper!==false;notesMode=!!d.notesMode;sel=Number.isInteger(d.sel)&&d.sel>=-1&&d.sel<81?d.sel:-1;history=Array.isArray(d.history)?d.history:[];return true;}}catch(e){}
+  try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.P&&d.S&&d.S.values.length===81){P=d.P;S=d.S;showMistakes=!!d.showMistakes;showHelper=d.showHelper!==false;notesMode=!!d.notesMode;neverMode=!!d.neverMode&&!notesMode;if(!S.never)S.never=new Array(81).fill(0);sel=Number.isInteger(d.sel)&&d.sel>=-1&&d.sel<81?d.sel:-1;history=Array.isArray(d.history)?d.history:[];return true;}}catch(e){}
   return false;
 }
 // ---------- background puzzles ----------
@@ -563,7 +569,7 @@ async function fillSpares(){
 }
 function startPuzzle(p,diff){
   P=p;
-  S={values:P.sol.map((v,i)=>P.given[i]?v:0),notes:new Array(81).fill(0),crossed:{},elapsed:0,diff,solved:false};
+  S={values:P.sol.map((v,i)=>P.given[i]?v:0),notes:new Array(81).fill(0),never:new Array(81).fill(0),crossed:{},elapsed:0,diff,solved:false};
   history=[];sel=-1;paused=false;boardEl.style.visibility="";setPauseIcon();hideOverlay();buildBoard();render();save();
 }
 let pending=0;
@@ -588,7 +594,7 @@ function buildBoard(){
     Object.assign(cg.style,{top:t?in_:out,bottom:b?in_:out,left:l?in_:out,right:rt?in_:out,
       borderTopWidth:t?"1px":"0",borderBottomWidth:b?"1px":"0",borderLeftWidth:l?"1px":"0",borderRightWidth:rt?"1px":"0"});
     el.appendChild(cg);
-    if(anchor[j]===i){const s=document.createElement("div");s.className="sum";s.textContent=P.cages[j].sum;el.appendChild(s);}
+    if(anchor[j]===i){el.classList.add("hasSum");const s=document.createElement("div");s.className="sum";s.textContent=P.cages[j].sum;el.appendChild(s);}
     const v=document.createElement("div");v.className="v";el.appendChild(v);
     const n=document.createElement("div");n.className="notes";el.appendChild(n);
     el.addEventListener("pointerdown",e=>{e.preventDefault();sel=i;render();});
@@ -622,7 +628,8 @@ function render(){
     el.querySelector(".v").textContent=v||"";
     const s=el.querySelector(".sum");if(s)s.classList.toggle("bad",badCage[P.cageOf[i]]);
     const nEl=el.querySelector(".notes");
-    if(!v&&S.notes[i]){let h="";for(let d=1;d<=9;d++)h+="<span>"+(S.notes[i]&bit(d)?d:"")+"</span>";nEl.innerHTML=h;}
+    const nv=S.never[i]||0;
+    if(!v&&(S.notes[i]||nv)){let h="";for(let d=1;d<=9;d++){const b=bit(d);h+=S.notes[i]&b?"<span>"+d+"</span>":nv&b?"<span class='nv'>"+d+"</span>":"<span></span>";}nEl.innerHTML=h;}
     else nEl.innerHTML="";
   }
   // pad counts
@@ -631,6 +638,9 @@ function render(){
   $("notesBtn").classList.toggle("on",notesMode);
   $("notesLbl").textContent=notesMode?"Notes on":"Notes";
   $("pad").classList.toggle("notesOn",notesMode);
+  $("neverBtn").classList.toggle("on",neverMode);
+  $("neverLbl").textContent=neverMode?"Never on":"Never";
+  $("pad").classList.toggle("neverOn",neverMode);
   $("mistakes").checked=showMistakes;
   $("showHelper").checked=showHelper;
   $("helper").hidden=!showHelper;
@@ -640,15 +650,16 @@ function renderHelper(){
   const h=$("helper");
   if(sel<0){h.innerHTML="<h3>Cage helper</h3><span class='kbd'>Select a cell to see the possible digit combinations for its cage.</span>";return;}
   const cg=P.cages[P.cageOf[sel]],k=cg.cells.length;
-  let placed=0;cg.cells.forEach(i=>{if(S.values[i])placed|=bit(S.values[i]);});
+  let placed=0,blocked=511;cg.cells.forEach(i=>{if(S.values[i])placed|=bit(S.values[i]);else blocked&=S.never[i]||0;});
+  // blocked: digits marked "never" in every empty cell of the cage, so the cage can't hold them
   const list=COMBOS[k][cg.sum];
   let html="<h3>Cage: "+cg.sum+" in "+k+" cell"+(k>1?"s":"")+" · "+list.length+" combination"+(list.length!==1?"s":"")+"</h3>";
   const mine=crossedFor(P.cageOf[sel]);
   html+="<div class='combos'>";
   for(const m of list){let t="";for(let d=1;d<=9;d++)if(m&bit(d))t+=d;
-    const you=mine.includes(m),auto=(placed&~m)!==0;
+    const you=mine.includes(m),auto=(placed&~m)!==0||(m&~placed&blocked)!==0;
     html+="<button class='combo"+(you?" mine":auto?" no":"")+"' data-m='"+m+"' aria-pressed='"+you+"' title='"+(you?"Tap to restore":"Tap to cross out")+"'>"+t+"</button>";}
-  html+="</div><div class='legend'><span>Tap to cross out, tap again to restore</span><span><i class='lg-mine'>orange</i> crossed out by you</span><span><i class='lg-no'>grey</i> ruled out by your digits</span></div>";
+  html+="</div><div class='legend'><span>Tap to cross out, tap again to restore</span><span><i class='lg-mine'>orange</i> crossed out by you</span><span><i class='lg-no'>grey</i> ruled out by your digits or never marks</span></div>";
   h.innerHTML=html;
 }
 const fmt=t=>{const h=t/3600|0,m=(t/60|0)%60,s=t%60;return(h?h+":"+String(m).padStart(2,"0"):String(m).padStart(2,"0"))+":"+String(s).padStart(2,"0");};
@@ -663,22 +674,25 @@ function toggleCombo(m){
   if(list.length)S.crossed[j]=list;else delete S.crossed[j];
   render();save();
 }
-function snapshot(){history.push({v:S.values.slice(),n:S.notes.slice(),c:JSON.stringify(S.crossed||{})});if(history.length>200)history.shift();}
+function snapshot(){history.push({v:S.values.slice(),n:S.notes.slice(),x:S.never.slice(),c:JSON.stringify(S.crossed||{})});if(history.length>200)history.shift();}
 function canEdit(){return P&&!S.solved&&!paused&&sel>=0&&!P.given[sel];}
 function input(d){
   if(!canEdit())return;
-  if(notesMode){if(S.values[sel])return;snapshot();S.notes[sel]^=bit(d);}
+  if(notesMode){if(S.values[sel])return;snapshot();S.notes[sel]^=bit(d);S.never[sel]&=~bit(d);}
+  else if(neverMode){if(S.values[sel])return;snapshot();S.never[sel]^=bit(d);S.notes[sel]&=~bit(d);}
   else{
     snapshot();
     if(S.values[sel]===d)S.values[sel]=0;
-    else{S.values[sel]=d;S.notes[sel]=0;for(const p of PEERS[sel])S.notes[p]&=~bit(d);
+    else{S.values[sel]=d;S.notes[sel]=0;S.never[sel]=0;for(const p of PEERS[sel])S.notes[p]&=~bit(d);
       for(const i of P.cages[P.cageOf[sel]].cells)S.notes[i]&=~bit(d);}
   }
   afterMove();
 }
-function toggleNote(d){const m=notesMode;notesMode=true;input(d);notesMode=m;render();}
-function erase(){if(!canEdit()||(!S.values[sel]&&!S.notes[sel]))return;snapshot();S.values[sel]=0;S.notes[sel]=0;afterMove();}
-function undo(){if(!P||!history.length||S.solved||paused)return;const h=history.pop();S.values=h.v;S.notes=h.n;if(h.c!==undefined)S.crossed=JSON.parse(h.c);afterMove();}
+function toggleNote(d){const m=notesMode,x=neverMode;notesMode=true;neverMode=false;input(d);notesMode=m;neverMode=x;render();}
+function toggleNever(d){const m=notesMode,x=neverMode;notesMode=false;neverMode=true;input(d);notesMode=m;neverMode=x;render();}
+function setMode(m){notesMode=m==="notes"?!notesMode:false;neverMode=m==="never"?!neverMode:false;render();save();}
+function erase(){if(!canEdit()||(!S.values[sel]&&!S.notes[sel]&&!S.never[sel]))return;snapshot();S.values[sel]=0;S.notes[sel]=0;S.never[sel]=0;afterMove();}
+function undo(){if(!P||!history.length||S.solved||paused)return;const h=history.pop();S.values=h.v;S.notes=h.n;if(h.x)S.never=h.x;if(h.c!==undefined)S.crossed=JSON.parse(h.c);afterMove();}
 async function hint(){
   if(!P||S.solved||paused)return;
   const own=sel>=0&&!P.given[sel]&&S.values[sel]!==P.sol[sel];
@@ -689,7 +703,7 @@ async function hint(){
     const pool=[];for(let j=0;j<81;j++)if(S.values[j]!==P.sol[j])pool.push(j);
     if(!pool.length)return;i=pool[rnd(pool.length)];sel=i;
   }
-  const d=P.sol[i];snapshot();S.values[i]=d;S.notes[i]=0;for(const p of PEERS[i])S.notes[p]&=~bit(d);afterMove();
+  const d=P.sol[i];snapshot();S.values[i]=d;S.notes[i]=0;S.never[i]=0;for(const p of PEERS[i])S.notes[p]&=~bit(d);afterMove();
 }
 function afterMove(){
   if(S.values.every((v,i)=>v===P.sol[i])){S.solved=true;sel=-1;
@@ -723,7 +737,8 @@ const pad=$("pad");
 for(let d=1;d<=9;d++){const b=document.createElement("button");b.dataset.d=d;b.innerHTML=d+"<small></small>";
   b.addEventListener("click",()=>input(d));pad.appendChild(b);}
 $("undoBtn").onclick=undo;$("eraseBtn").onclick=erase;$("hintBtn").onclick=hint;
-$("notesBtn").onclick=()=>{notesMode=!notesMode;render();save();};
+$("notesBtn").onclick=()=>setMode("notes");
+$("neverBtn").onclick=()=>setMode("never");
 function toast(msg,kind){const t=$("toast");t.textContent=msg;t.className="toast show"+(kind?" "+kind:"");
   clearTimeout(toast.timer);toast.timer=setTimeout(()=>{t.className="toast";},3000);}
 let flashTimer=0;
@@ -740,7 +755,7 @@ $("checkBtn").onclick=()=>{
   flashTimer=setTimeout(()=>{flash=false;render();},5000);
 };
 $("restartBtn").onclick=async()=>{if(!P||!await ask("Clear all your entries and restart this puzzle?","Restart"))return;if(paused)togglePause();
-  snapshot();S.values=P.sol.map((v,i)=>P.given[i]?v:0);S.notes.fill(0);S.crossed={};S.solved=false;S.elapsed=0;hideOverlay();afterMove();};
+  snapshot();S.values=P.sol.map((v,i)=>P.given[i]?v:0);S.notes.fill(0);S.never.fill(0);S.crossed={};S.solved=false;S.elapsed=0;hideOverlay();afterMove();};
 $("newBtn").onclick=()=>confirmNew($("diff").value);
 $("helper").addEventListener("click",e=>{const b=e.target.closest(".combo");if(b)toggleCombo(+b.dataset.m);});
 // ---------- combination calculator ----------
@@ -806,7 +821,8 @@ document.addEventListener("keydown",e=>{
     case"ArrowLeft":e.preventDefault();move(0,-1);break;
     case"ArrowRight":e.preventDefault();move(0,1);break;
     case"Backspace":case"Delete":case"0":erase();break;
-    case"n":case"N":notesMode=!notesMode;render();save();break;
+    case"n":case"N":setMode("notes");break;
+    case"x":case"X":setMode("never");break;
     case"p":case"P":togglePause();break;
     case"Escape":sel=-1;render();break;
   }
